@@ -54,8 +54,6 @@
 		<dependency>
 			<groupId>com.mysql</groupId>
 			<artifactId>mysql-connector-j</artifactId>
-			<!-- Connector/J 8.2 supports the INSA MySQL 5.7 server. -->
-			<version>8.2.0</version>
 			<scope>runtime</scope>
 		</dependency>
 

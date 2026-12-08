@@ -1,0 +1,49 @@
+
+spring:
+  application:
+    name: api-gateway
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: article-service
+              uri: lb://article-service
+              predicates:
+                - Path=/api/article/**
+              filters:
+                - StripPrefix=1
+
+            - id: client-service
+              uri: lb://client-service
+              predicates:
+                - Path=/api/client/**
+              filters:
+                - StripPrefix=1
+
+            - id: order-service
+              uri: lb://order-service
+              predicates:
+                - Path=/api/order/**
+              filters:
+                - StripPrefix=1
+
+server:
+  port: 8080
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+
+management:
+  endpoint:
+    gateway:
+      access: read-only
+  endpoints:
+    web:
+      exposure:
+        include: health,gateway
