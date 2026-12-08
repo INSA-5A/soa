@@ -4,9 +4,9 @@ spring:
   config:
     import: "optional:configserver:${SPRING_CLOUD_CONFIG_URI:http://localhost:8888}"
   datasource:
-    url: "jdbc:mysql://${SOA_DB_HOST:srv-bdens.insa-toulouse.fr}:${SOA_DB_PORT:3306}/projet_gei_012?sslMode=REQUIRED"
-    username: projet_gei_012
-    password: "${SOA_ARTICLE_DB_PASSWORD}"
+    url: "jdbc:mysql://${BDD_URL}:${BDD_PORT}/${BDD_012_DATABASE}?sslMode=REQUIRED"
+    username: "${BDD_012_USERNAME}"
+    password: "${BDD_012_KEY}"
   sql:
     init:
       mode: always
