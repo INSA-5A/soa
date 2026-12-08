@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: order
+  config:
+    import: "optional:configserver:${SPRING_CLOUD_CONFIG_URI:http://localhost:8888}"
+  datasource:
+    url: "jdbc:h2:mem:order;DATABASE_TO_LOWER=TRUE;DB_CLOSE_ON_EXIT=FALSE"
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:order-schema.sql
+
+server:
+  port: 8082
