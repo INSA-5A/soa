@@ -1,4 +1,6 @@
 import json
+import re
+import sys
 import tkinter as tk
 from dataclasses import dataclass
 from queue import Empty, Queue
@@ -108,6 +110,27 @@ SERVICES = {
     )),
 }
 
+FOND = "#f4f3ef"
+SURFACE = "#ffffff"
+BORDURE = "#d5d4ce"
+TEXTE = "#272821"
+SECONDAIRE = "#555950"
+ACCENT = "#b43e24"
+ACCENT_CLAIR = "#fbeae2"
+CONSOLE = "#f8f8f5"
+POLICE_CHAMP = ("Segoe UI", 13)
+COULEURS_METHODES = {
+    "GET": ("#244da9", "#e8efff"),
+    "POST": ("#09634f", "#e1f5ed"),
+    "PUT": ("#794814", "#fff1d8"),
+    "DELETE": ("#9c2b43", "#fce8ee"),
+}
+JETONS_JSON = re.compile(
+    r'(?P<cle>"(?:[^"\\]|\\.)*"(?=\s*:))|(?P<chaine>"(?:[^"\\]|\\.)*")'
+    r'|(?P<nombre>(?<!\w)-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?!\w)'
+    r'|(?P<litteral>\b(?:true|false|null)\b)'
+)
+
 
 def json_formate(objet):
     return json.dumps(objet, ensure_ascii=False, indent=2)
@@ -133,35 +156,37 @@ def envoyer(methode, url, corps, reponses):
                       f"Vérifiez que le service est démarré à cette adresse.\n\n{url}\n\n{detail}"))
 
 
-class LignesCommande(ttk.LabelFrame):
+class LignesCommande(ttk.Frame):
     def __init__(self, parent, signaler_erreur):
-        super().__init__(parent, text="Articles de la commande", padding=10)
+        super().__init__(parent, style="Lignes.TFrame", padding=(12, 9))
         self.signaler_erreur = signaler_erreur
         self.article = tk.StringVar()
         self.quantite = tk.StringVar()
-        self.columnconfigure((0, 1), weight=1)
+        self.columnconfigure((0, 1), weight=1, uniform="champs")
 
-        ttk.Label(self, text="Identifiant de l’article", style="Panel.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(self, text="Quantité demandée", style="Panel.TLabel").grid(row=0, column=1, sticky="w", padx=8)
-        self.saisie_article = ttk.Entry(self, textvariable=self.article, width=11)
-        self.saisie_article.grid(row=1, column=0, sticky="ew")
-        saisie_quantite = ttk.Entry(self, textvariable=self.quantite, width=10)
-        saisie_quantite.grid(row=1, column=1, sticky="ew", padx=8)
+        ttk.Label(self, text="Articles de la commande", style="Section.TLabel").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 7))
+        ttk.Label(self, text="Identifiant de l’article", style="Lignes.TLabel").grid(row=1, column=0, sticky="w")
+        ttk.Label(self, text="Quantité demandée", style="Lignes.TLabel").grid(row=1, column=1, sticky="w", padx=(8, 0))
+        self.saisie_article = ttk.Entry(self, textvariable=self.article, width=11, font=POLICE_CHAMP)
+        self.saisie_article.grid(row=2, column=0, sticky="ew")
+        saisie_quantite = ttk.Entry(self, textvariable=self.quantite, width=10, font=POLICE_CHAMP)
+        saisie_quantite.grid(row=2, column=1, sticky="ew", padx=(8, 0))
         saisie_quantite.bind("<Return>", self.ajouter)
 
-        self.table = ttk.Treeview(self, columns=("article", "quantite"), show="headings", height=4)
+        self.table = ttk.Treeview(self, columns=("article", "quantite"), show="headings", height=2)
         self.table.heading("article", text="Article")
         self.table.heading("quantite", text="Quantité")
         self.table.column("article", width=90, minwidth=55)
         self.table.column("quantite", width=90, minwidth=65, anchor="e")
-        self.table.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 4))
+        self.table.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(9, 6))
         defiler = ttk.Scrollbar(self, orient="vertical", command=self.table.yview)
-        defiler.grid(row=2, column=2, sticky="ns", pady=(10, 4))
+        defiler.grid(row=3, column=2, sticky="ns", pady=(9, 6))
         self.table.configure(yscrollcommand=defiler.set)
         ttk.Button(self, text="Retirer la sélection", command=self.retirer).grid(
-            row=3, column=0, sticky="w")
-        ttk.Button(self, text="Ajouter la ligne", command=self.ajouter).grid(
-            row=3, column=1, sticky="e")
+            row=4, column=0, sticky="w")
+        ttk.Button(self, text="Ajouter la ligne", style="Ajouter.TButton", command=self.ajouter).grid(
+            row=4, column=1, sticky="e")
 
     def ligne_saisie(self):
         return (PRODUIT.lire(self.article.get()), QUANTITE_COMMANDEE.lire(self.quantite.get()))
@@ -189,20 +214,44 @@ class LignesCommande(ttk.LabelFrame):
 
 class Formulaire(ttk.Frame):
     def __init__(self, parent, port, actions, signaler_erreur):
-        super().__init__(parent, style="Panel.TFrame", padding=18)
+        super().__init__(parent, style="Panel.TFrame", padding=(0, 2, 0, 12))
         self.port = port
         self.actions = {action.libelle: action for action in actions}
         self.signaler_erreur = signaler_erreur
         self.columnconfigure(0, weight=1)
 
-        ttk.Label(self, text="Action", style="Panel.TLabel").grid(row=0, column=0, sticky="w")
-        self.choix = ttk.Combobox(self, values=list(self.actions), state="readonly")
-        self.choix.grid(row=1, column=0, sticky="ew", pady=(5, 14))
+        self.rowconfigure(0, weight=1)
+        self.vue = tk.Canvas(self, background=SURFACE, highlightthickness=0, width=1, height=1)
+        self.vue.grid(row=0, column=0, sticky="nsew")
+        defiler = ttk.Scrollbar(self, orient="vertical", command=self.vue.yview)
+        defiler.grid(row=0, column=1, sticky="ns")
+        contenu = ttk.Frame(self.vue, style="Panel.TFrame")
+        contenu.columnconfigure(0, weight=1)
+        bloc = self.vue.create_window(0, 0, window=contenu, anchor="nw")
+        self.vue.bind("<Configure>", lambda e: self.vue.itemconfigure(bloc, width=e.width))
+        contenu.bind("<Configure>", lambda e: self.vue.configure(scrollregion=self.vue.bbox(bloc)))
+
+        def ajuster_barre(debut, fin):
+            defiler.set(debut, fin)
+            if float(debut) <= 0 and float(fin) >= 1:
+                defiler.grid_remove()
+            else:
+                defiler.grid()
+
+        self.vue.configure(yscrollcommand=ajuster_barre)
+        operation = ttk.Frame(contenu, style="Panel.TFrame")
+        operation.grid(row=0, column=0, sticky="ew", pady=(0, 16))
+        operation.columnconfigure(0, weight=1)
+        ttk.Label(operation, text="Action", style="Champ.TLabel").grid(row=0, column=0, sticky="w", pady=(0, 5))
+        self.choix = ttk.Combobox(operation, values=list(self.actions), state="readonly", width=1, font=POLICE_CHAMP)
+        self.choix.grid(row=1, column=0, sticky="ew")
+        self.methode = ttk.Label(operation, width=7, anchor="center", padding=(6, 6))
+        self.methode.grid(row=1, column=1, sticky="ns", padx=(8, 0))
         self.choix.current(0)
         self.choix.bind("<<ComboboxSelected>>", self.afficher_action)
-        self.zone = ttk.Frame(self, style="Panel.TFrame")
-        self.zone.columnconfigure(1, weight=1)
-        self.zone.grid(row=2, column=0, sticky="nsew")
+        self.zone = ttk.Frame(contenu, style="Panel.TFrame")
+        self.zone.columnconfigure(0, weight=1)
+        self.zone.grid(row=1, column=0, sticky="nsew")
         self.afficher_action()
 
     @property
@@ -210,24 +259,29 @@ class Formulaire(ttk.Frame):
         return self.actions[self.choix.get()]
 
     def afficher_action(self, event=None):
+        self.vue.yview_moveto(0)
+        methode = self.action.methode
+        self.methode.configure(text=methode, style=f"{methode}.TLabel")
         for widget in self.zone.winfo_children():
             widget.destroy()
         self.saisies = {}
         self.lignes = None
         for ligne, champ in enumerate(self.action.champs):
             libelle = f"{champ.libelle} (facultatif)" if champ.facultatif else champ.libelle
-            ttk.Label(self.zone, text=libelle, style="Panel.TLabel").grid(
-                row=ligne, column=0, sticky="w", padx=(0, 10), pady=(0, 8))
+            ttk.Label(self.zone, text=libelle, style="Champ.TLabel").grid(
+                row=2 * ligne, column=0, columnspan=2, sticky="w", pady=(0, 4))
             valeur = tk.StringVar()
             self.saisies[champ.cle] = valeur
-            ttk.Entry(self.zone, textvariable=valeur).grid(row=ligne, column=1, sticky="ew", pady=(0, 8))
+            entree = ttk.Entry(self.zone, textvariable=valeur, width=1, font=POLICE_CHAMP)
+            entree.grid(row=2 * ligne + 1, column=0, columnspan=1 if champ.type == "uuid" else 2,
+                        sticky="ew", pady=(0, 14))
             if champ.type == "uuid":
                 valeur.set(str(uuid4()))
                 ttk.Button(self.zone, text="Générer", command=lambda var=valeur: var.set(str(uuid4()))).grid(
-                    row=ligne, column=2, padx=(8, 0), pady=(0, 8))
+                    row=2 * ligne + 1, column=1, padx=(8, 0), pady=(0, 14))
         if self.action.lignes_commande:
             self.lignes = LignesCommande(self.zone, self.signaler_erreur)
-            self.lignes.grid(row=len(self.action.champs), column=0, columnspan=3, sticky="ew", pady=(4, 0))
+            self.lignes.grid(row=2 * len(self.action.champs), column=0, columnspan=2, sticky="ew")
 
     def lire(self):
         valeurs = {champ.cle: champ.lire(self.saisies[champ.cle].get()) for champ in self.action.champs}
@@ -241,81 +295,203 @@ class Application:
         self.fenetre = fenetre
         self.reponses = Queue()
         fenetre.title("Requêtes SOA")
-        fenetre.geometry("1060x680")
-        fenetre.minsize(890, 645)
-        fenetre.configure(background="#eef2f8")
+        echelle = fenetre.winfo_fpixels("1i") / 96
+        largeur = min(round(1240 * echelle), fenetre.winfo_screenwidth() - round(32 * echelle))
+        hauteur = min(round(800 * echelle), fenetre.winfo_screenheight() - round(96 * echelle))
+        fenetre.geometry(f"{largeur}x{hauteur}")
+        fenetre.minsize(min(largeur, round(880 * echelle)), min(hauteur, round(520 * echelle)))
+        fenetre.configure(background=FOND)
         fenetre.columnconfigure(0, weight=1)
         fenetre.rowconfigure(1, weight=1)
         self.configurer_style()
 
-        entete = ttk.Frame(fenetre, style="App.TFrame", padding=(24, 19, 24, 17))
+        entete = ttk.Frame(fenetre, style="Entete.TFrame", padding=(24, 12))
         entete.grid(row=0, column=0, sticky="ew")
+        ttk.Label(entete, text="›_", style="Marque.TLabel", padding=(9, 2)).pack(side="left", padx=(0, 12))
         ttk.Label(entete, text="Requêtes SOA", style="Titre.TLabel").pack(side="left")
-        self.adresse = ttk.Label(entete, style="Adresse.TLabel")
+        self.adresse = ttk.Label(entete, style="Adresse.TLabel", padding=(12, 7))
         self.adresse.pack(side="right")
 
-        espace = ttk.Frame(fenetre, style="App.TFrame", padding=(24, 0, 24, 20))
+        espace = ttk.Frame(fenetre, style="App.TFrame", padding=(24, 14, 24, 18))
         espace.grid(row=1, column=0, sticky="nsew")
-        espace.columnconfigure(0, weight=5, minsize=392)
-        espace.columnconfigure(1, weight=6, minsize=388)
-        espace.rowconfigure(0, weight=1)
+        espace.columnconfigure(0, weight=1)
+        espace.rowconfigure(1, weight=1)
 
-        self.services = ttk.Notebook(espace)
-        self.services.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        navigation = ttk.Frame(espace, style="App.TFrame")
+        navigation.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        navigation.columnconfigure((0, 1, 2), weight=1, uniform="navigation")
+
+        panneaux = ttk.Frame(espace, style="App.TFrame")
+        panneaux.grid(row=1, column=0, sticky="nsew")
+        panneaux.columnconfigure(0, weight=3, uniform="panneaux")
+        panneaux.columnconfigure(1, weight=2, uniform="panneaux")
+        panneaux.rowconfigure(0, weight=1)
+
+        composition = ttk.Frame(panneaux, style="Carte.TFrame", padding=(18, 12))
+        composition.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
+        composition.columnconfigure(0, weight=1)
+        composition.rowconfigure(2, weight=1)
+        ttk.Label(composition, text="Requête", style="Panneau.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Separator(composition).grid(row=1, column=0, sticky="ew", pady=(10, 12))
+        self.services = ttk.Notebook(composition, style="Formulaire.TNotebook")
+        self.services.grid(row=2, column=0, sticky="nsew")
         self.formulaires = []
-        for nom, (port, actions) in SERVICES.items():
+        self.boutons_services = []
+        for index, (nom, (port, actions)) in enumerate(SERVICES.items()):
             formulaire = Formulaire(self.services, port, actions, self.signaler_erreur)
             self.services.add(formulaire, text=nom)
             self.formulaires.append(formulaire)
+            bouton = ttk.Button(navigation, text=nom, style="Service.TButton",
+                                command=lambda onglet=index: self.services.select(onglet))
+            bouton.grid(row=0, column=index, sticky="ew", padx=(0, 8 if index < 2 else 0))
+            self.boutons_services.append(bouton)
         self.services.bind("<<NotebookTabChanged>>", self.afficher_adresse)
 
-        panneau = ttk.Frame(espace, style="Panel.TFrame", padding=14)
-        panneau.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+        pied = ttk.Frame(composition, style="Panel.TFrame")
+        pied.grid(row=3, column=0, sticky="ew")
+        pied.columnconfigure(0, weight=1)
+        ttk.Separator(pied).grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 10))
+        ttk.Label(pied, text="Ctrl + Entrée", style="Aide.TLabel").grid(row=1, column=0, sticky="w")
+        self.bouton = ttk.Button(pied, text="Envoyer", style="Envoi.TButton", command=self.soumettre)
+        self.bouton.grid(row=1, column=1, sticky="e")
+
+        panneau = ttk.Frame(panneaux, style="Carte.TFrame", padding=(18, 12))
+        panneau.grid(row=0, column=1, sticky="nsew", padx=(7, 0))
         panneau.columnconfigure(0, weight=1)
-        panneau.rowconfigure(1, weight=1)
-        self.statut = ttk.Label(panneau, text="Aucune requête envoyée", style="Statut.TLabel", padding=(0, 0, 0, 12))
-        self.statut.grid(row=0, column=0, sticky="w")
-        self.resultats = ttk.Notebook(panneau)
-        self.resultats.grid(row=1, column=0, sticky="nsew")
+        panneau.rowconfigure(3, weight=1)
+        titre_resultats = ttk.Frame(panneau, style="Panel.TFrame")
+        titre_resultats.grid(row=0, column=0, sticky="ew")
+        titre_resultats.columnconfigure(1, weight=1)
+        ttk.Label(titre_resultats, text="Résultat", style="Panneau.TLabel").grid(row=0, column=0, sticky="w")
+        self.statut = ttk.Label(titre_resultats, text="Aucune requête envoyée", style="Statut.TLabel", padding=(8, 3))
+        self.statut.grid(row=0, column=1, sticky="e", padx=(6, 0))
+        titre_resultats.bind("<Configure>", lambda e: self.statut.configure(wraplength=max(
+            1, e.width - titre_resultats.grid_bbox(0, 0)[2] - 25)))
+        ttk.Separator(panneau).grid(row=1, column=0, sticky="ew", pady=(10, 12))
+        onglets = ttk.Frame(panneau, style="Panel.TFrame")
+        onglets.grid(row=2, column=0, sticky="ew", pady=(0, 7))
+        self.resultats = ttk.Notebook(panneau, style="Formulaire.TNotebook")
+        self.resultats.grid(row=3, column=0, sticky="nsew")
         self.reponse = self.ajouter_onglet_texte("Réponse")
         self.requete = self.ajouter_onglet_texte("Requête envoyée")
+        self.boutons_resultats = []
+        for index, nom in enumerate(("Réponse", "Requête envoyée")):
+            bouton = ttk.Button(onglets, text=nom, style="Onglet.TButton",
+                                command=lambda onglet=index: self.resultats.select(onglet))
+            bouton.pack(side="left", padx=(0, 6))
+            self.boutons_resultats.append(bouton)
+        self.resultats.bind("<<NotebookTabChanged>>", self.afficher_onglet_resultats)
 
-        self.bouton = ttk.Button(espace, text="Envoyer", style="Action.TButton", command=self.soumettre)
-        self.bouton.grid(row=1, column=0, sticky="e", padx=(0, 8), pady=(12, 0))
         fenetre.bind("<Control-Return>", self.soumettre)
+        fenetre.bind("<MouseWheel>", self.defiler_formulaire)
+        fenetre.bind("<FocusIn>", self.montrer_champ)
         self.afficher_adresse()
+        self.afficher_onglet_resultats()
+
+    def defiler_formulaire(self, event):
+        vue = self.formulaire.vue
+        cible = self.fenetre.winfo_containing(event.x_root, event.y_root)
+        if (cible is not None and (cible == vue or str(cible).startswith(f"{vue}."))
+                and cible.winfo_class() not in ("TCombobox", "Treeview") and vue.yview() != (0.0, 1.0)):
+            vue.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+    def montrer_champ(self, event):
+        vue = self.formulaire.vue
+        if not str(event.widget).startswith(f"{vue}.") or vue.yview() == (0.0, 1.0):
+            return
+        haut = event.widget.winfo_rooty() - vue.winfo_rooty()
+        bas = haut + event.widget.winfo_height()
+        decalage = min(0, haut) + max(0, bas - vue.winfo_height())
+        if decalage:
+            vue.yview_moveto((vue.canvasy(0) + decalage) / max(1, vue.bbox("all")[3]))
 
     def configurer_style(self):
         style = ttk.Style(self.fenetre)
         style.theme_use("clam")
-        style.configure(".", font=("Segoe UI", 10), foreground="#142239", background="#ffffff")
-        style.configure("App.TFrame", background="#eef2f8")
-        style.configure("Panel.TFrame", background="#ffffff")
-        style.configure("Panel.TLabel", background="#ffffff")
-        style.configure("Titre.TLabel", background="#eef2f8", font=("Segoe UI", 24, "bold"))
-        style.configure("Adresse.TLabel", background="#eef2f8", foreground="#405473", font=("Consolas", 11))
-        style.configure("Statut.TLabel", background="#ffffff", font=("Segoe UI", 11, "bold"))
-        style.configure("Succes.TLabel", background="#ffffff", foreground="#156549", font=("Segoe UI", 11, "bold"))
-        style.configure("Erreur.TLabel", background="#ffffff", foreground="#a02a3b", font=("Segoe UI", 11, "bold"))
-        style.configure("TNotebook", background="#eef2f8", borderwidth=0)
-        style.configure("TNotebook.Tab", padding=(15, 8))
-        style.map("TNotebook.Tab", background=[("selected", "#ffffff"), ("!selected", "#e0e7f2")])
-        style.configure("TEntry", padding=6)
-        style.configure("TCombobox", padding=6)
-        style.configure("TButton", padding=(9, 6))
-        style.configure("Action.TButton", padding=(24, 9), background="#194da4", foreground="#ffffff")
-        style.map("Action.TButton", background=[("disabled", "#627897"), ("active", "#123a80")],
-                  foreground=[("disabled", "#ffffff"), ("active", "#ffffff")])
-        style.configure("Treeview", rowheight=23, fieldbackground="#f5f7fb")
+        style.configure(".", font=("Segoe UI", 11), foreground=TEXTE, background=SURFACE,
+                        bordercolor=BORDURE, lightcolor=BORDURE, darkcolor=BORDURE)
+        style.configure("App.TFrame", background=FOND)
+        style.configure("Entete.TFrame", background=FOND)
+        style.configure("Panel.TFrame", background=SURFACE)
+        style.configure("Carte.TFrame", background=SURFACE, borderwidth=1, relief="solid")
+        style.configure("Marque.TLabel", foreground=SURFACE, background=ACCENT, font=("Consolas", 17, "bold"))
+        style.configure("Titre.TLabel", background=FOND, foreground=TEXTE, font=("Segoe UI", 24, "bold"))
+        style.configure("Panneau.TLabel", background=SURFACE, font=("Segoe UI", 17, "bold"))
+        style.configure("Champ.TLabel", foreground=TEXTE, font=("Segoe UI Semibold", 13))
+        style.configure("Adresse.TLabel", background="#e8e8e1", foreground=TEXTE, font=("Consolas", 11))
+        style.configure("Aide.TLabel", foreground=SECONDAIRE)
+
+        style.configure("Statut.TLabel", background="#efefea", foreground=SECONDAIRE)
+        style.configure("Succes.TLabel", background="#e0f6ed", foreground="#09634f", font=("Segoe UI", 10, "bold"))
+        style.configure("Erreur.TLabel", background="#fce8ee", foreground="#9c2b43", font=("Segoe UI", 10, "bold"))
+        for methode, (couleur, teinte) in COULEURS_METHODES.items():
+            style.configure(f"{methode}.TLabel", background=teinte, foreground=couleur, font=("Consolas", 10, "bold"))
+
+        style.layout("Formulaire.TNotebook", [("Notebook.client", {"sticky": "nsew"})])
+        style.layout("Formulaire.TNotebook.Tab", [])
+        style.configure("Formulaire.TNotebook", background=SURFACE, borderwidth=0, padding=0,
+                        bordercolor=SURFACE, lightcolor=SURFACE, darkcolor=SURFACE)
+
+        style.configure("TEntry", padding=(12, 9), fieldbackground=CONSOLE, borderwidth=1, relief="flat")
+        style.map("TEntry", bordercolor=[("focus", ACCENT)], fieldbackground=[("focus", SURFACE)])
+        style.configure("TCombobox", padding=(12, 9), borderwidth=1, relief="flat", arrowsize=14)
+        style.map("TCombobox", foreground=[("readonly", TEXTE)], fieldbackground=[("readonly", CONSOLE)],
+                  selectbackground=[("readonly", CONSOLE)], selectforeground=[("readonly", TEXTE)],
+                  bordercolor=[("focus", ACCENT)], arrowcolor=[("readonly", TEXTE)])
+        self.fenetre.option_add("*TCombobox*Listbox.font", POLICE_CHAMP)
+        self.fenetre.option_add("*TCombobox*Listbox.background", SURFACE)
+        self.fenetre.option_add("*TCombobox*Listbox.foreground", TEXTE)
+        self.fenetre.option_add("*TCombobox*Listbox.selectBackground", ACCENT_CLAIR)
+        self.fenetre.option_add("*TCombobox*Listbox.selectForeground", TEXTE)
+
+        style.configure("TButton", padding=(10, 6), background="#eeeee9", relief="flat", borderwidth=0)
+        style.map("TButton", background=[("active", "#dedfd5")])
+        style.configure("Onglet.TButton", background=SURFACE, foreground=SECONDAIRE, padding=(10, 6))
+        style.map("Onglet.TButton", background=[("selected", ACCENT_CLAIR), ("active", FOND)],
+                  foreground=[("selected", ACCENT)])
+        style.configure("Service.TButton", background=SURFACE, foreground=TEXTE,
+                        anchor="center", padding=(14, 10), font=("Segoe UI Semibold", 13))
+        style.map("Service.TButton", background=[("selected", TEXTE), ("active", "#e4e4dc")],
+                  foreground=[("selected", SURFACE)])
+        style.configure("Envoi.TButton", padding=(25, 10), background=ACCENT, foreground=SURFACE,
+                        font=("Segoe UI Semibold", 13))
+        style.map("Envoi.TButton", background=[("disabled", SECONDAIRE), ("active", "#91321d")],
+                  foreground=[("disabled", SURFACE), ("active", SURFACE)])
+
+        style.configure("Lignes.TFrame", background=CONSOLE)
+        style.configure("Lignes.TLabel", background=CONSOLE)
+        style.configure("Section.TLabel", background=CONSOLE, font=("Segoe UI Semibold", 13))
+        style.configure("Ajouter.TButton", background=ACCENT_CLAIR, foreground=ACCENT)
+        style.map("Ajouter.TButton", background=[("active", "#f4d5c7")])
+        style.configure("Treeview", rowheight=self.fenetre.winfo_pixels("19p"), fieldbackground=SURFACE, borderwidth=0)
+        style.configure("Treeview.Heading", background="#eaeae3", foreground=TEXTE, padding=(7, 4),
+                        relief="flat", font=("Segoe UI Semibold", 11))
+        style.map("Treeview", background=[("selected", TEXTE)], foreground=[("selected", SURFACE)])
+        style.configure("TSeparator", background=BORDURE)
+        style.configure("Vertical.TScrollbar", background="#bebfb3", troughcolor=CONSOLE,
+                        borderwidth=0, arrowsize=10, gripcount=0)
+        style.layout("Console.Vertical.TScrollbar", [
+            ("Vertical.Scrollbar.trough", {"sticky": "nsew", "children": [
+                ("Vertical.Scrollbar.thumb", {"sticky": "nsew", "expand": 1})
+            ]})
+        ])
+        style.configure("Console.Vertical.TScrollbar", background="#c5c6bb", troughcolor=CONSOLE,
+                        bordercolor=CONSOLE, lightcolor=CONSOLE, darkcolor=CONSOLE, width=11)
+        style.map("Console.Vertical.TScrollbar", background=[("active", SECONDAIRE)])
 
     def ajouter_onglet_texte(self, libelle):
         onglet = ttk.Frame(self.resultats, style="Panel.TFrame")
         onglet.rowconfigure(0, weight=1)
         onglet.columnconfigure(0, weight=1)
-        texte = tk.Text(onglet, font=("Consolas", 11), background="#f5f7fb", foreground="#142239",
-                        padx=12, pady=10, state="disabled", wrap="word", borderwidth=0, width=1, height=1)
+        texte = tk.Text(onglet, font=("Consolas", 12), background=CONSOLE, foreground=TEXTE,
+                        selectbackground="#424b40", selectforeground=SURFACE, padx=14, pady=12,
+                        state="disabled", wrap="word", borderwidth=0, highlightthickness=0, width=1, height=1)
+        texte.tag_configure("cle", foreground="#70394c")
+        texte.tag_configure("chaine", foreground="#266749")
+        texte.tag_configure("nombre", foreground="#9d471e")
+        texte.tag_configure("litteral", foreground="#4d568b")
         texte.grid(row=0, column=0, sticky="nsew")
-        defiler = ttk.Scrollbar(onglet, orient="vertical", command=texte.yview)
+        defiler = ttk.Scrollbar(onglet, orient="vertical", style="Console.Vertical.TScrollbar", command=texte.yview)
         defiler.grid(row=0, column=1, sticky="ns")
         texte.configure(yscrollcommand=defiler.set)
         self.resultats.add(onglet, text=libelle)
@@ -326,13 +502,26 @@ class Application:
         return self.formulaires[self.services.index("current")]
 
     def afficher_adresse(self, event=None):
+        index = self.services.index("current")
         self.adresse.configure(text=f"localhost:{self.formulaire.port}")
+        for position, bouton in enumerate(self.boutons_services):
+            bouton.state(["selected" if position == index else "!selected"])
+
+    def afficher_onglet_resultats(self, event=None):
+        index = self.resultats.index("current")
+        for position, bouton in enumerate(self.boutons_resultats):
+            bouton.state(["selected" if position == index else "!selected"])
 
     @staticmethod
     def afficher(widget, texte):
         widget.configure(state="normal")
         widget.delete("1.0", "end")
-        widget.insert("1.0", texte)
+        curseur = 0
+        for jeton in JETONS_JSON.finditer(texte[:40000]):
+            widget.insert("end", texte[curseur:jeton.start()])
+            widget.insert("end", jeton.group(), jeton.lastgroup)
+            curseur = jeton.end()
+        widget.insert("end", texte[curseur:])
         widget.configure(state="disabled")
 
     def signaler_erreur(self, message):
@@ -379,7 +568,21 @@ class Application:
         self.bouton.state(["!disabled"])
 
 
+def activer_rendu_natif():
+    if sys.platform == "win32":
+        from ctypes import c_void_p, windll
+
+        # Le thread Tk dessine directement aux DPI du moniteur, avant la création de la fenêtre.
+        try:
+            if windll.user32.SetThreadDpiAwarenessContext(c_void_p(-4)):
+                return
+        except AttributeError:
+            pass
+        windll.user32.SetProcessDPIAware()
+
+
 if __name__ == "__main__":
+    activer_rendu_natif()
     fenetre = tk.Tk()
     Application(fenetre)
     fenetre.mainloop()
