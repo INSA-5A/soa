@@ -42,6 +42,29 @@ La Gateway dirige `/api/client/**`, `/api/order/**` et `/api/article/**` vers le
 | Configuration | `ms_config/` | Sert les fichiers YAML du dépôt de configuration aux trois microservices métier. |
 | Interface de test | `utilisation/` | Forme les requêtes HTTP à partir des champs saisis et affiche les réponses. Elle utilise actuellement les ports directs `8081`, `8082` et `8083`. |
 
+## Démarrage du microservice client
+
+```mermaid
+sequenceDiagram
+    participant GH as GitHub
+    participant CS as Config Server
+    participant MS as client-service
+    participant DB as MySQL
+    participant EU as Eureka
+    participant GW as Gateway
+
+    MS->>CS: Demande de configuration pour client-service
+    CS->>GH: Synchronisation du dépôt soa-config
+    GH-->>CS: Fichiers YAML
+    CS-->>MS: Configuration de client-service
+    MS->>DB: Ouverture de la connexion
+    DB-->>MS: Connexion établie
+    MS->>EU: Enregistrement du nom, de l’adresse et du port
+    EU-->>MS: Confirmation
+    GW->>EU: Récupération du registre
+    EU-->>GW: Liste des instances disponibles
+```
+
 ## Communications entre les services
 
 ```mermaid
@@ -57,6 +80,36 @@ Le schéma montre les échanges métier prévus par le code. Leur résolution d�
 3. **Restitution de stock.** Si une modification retire des unités déjà satisfaites, `order` enregistre le retour en attente dans sa base, puis appelle `PUT /article/{id}/stock/returns/{returnId}`. Les retours en attente sont retentés périodiquement. `article` enregistre l’identifiant du retour dans sa propre base pour que le même retour soit crédité une seule fois. [Retours côté commandes](order/src/main/java/fr/insa/ms/commerce/service/OrderStockReturns.java) · [Traitement côté articles](article/src/main/java/fr/insa/ms/commerce/controller/ArticleResource.java)
 
 Les commandes référencent les clients et les articles par identifiant. Chaque service accède à son schéma MySQL et les échanges entre services passent par leurs API REST.
+
+## Création d’un client via la Gateway
+
+La Gateway actualise régulièrement sa copie du registre Eureka. Quand elle reçoit `POST /api/client` sur le port `8080`, elle choisit une instance de `client-service` et retire le préfixe `/api`. L’interface de test `utilisation` appelle directement `POST /client` sur le port `8081`.
+
+```mermaid
+sequenceDiagram
+    actor U as Utilisateur
+    participant G as Gateway
+    participant E as Eureka
+    participant C as ClientResource
+    participant I as ClientInformations
+    participant R as ClientRepository
+    participant B as MySQL
+
+    G->>E: Actualisation périodique du registre
+    E-->>G: Instances disponibles
+
+    U->>G: POST /api/client + JSON
+    G->>C: POST /client + JSON
+    C->>C: createClient()
+    C->>I: toClient(null)
+    I-->>C: Objet Client
+    C->>R: save(client)
+    R->>B: INSERT INTO client
+    B-->>R: Identifiant généré
+    R-->>C: Client enregistré avec son identifiant
+    C-->>G: HTTP 200 + JSON
+    G-->>U: HTTP 200 + JSON
+```
 
 ## Configuration et rôle de GitHub
 
